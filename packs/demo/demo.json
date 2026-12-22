@@ -249,7 +249,7 @@
         "image": "",
         "emoji": "😄",
         "sound": [
-          "happy1.wav"
+          "packs/demo/feelings/happy1.wav"
         ],
         "title": "Happy",
         "altTitle": "",
@@ -259,7 +259,7 @@
         "image": "",
         "emoji": "😢",
         "sound": [
-          "sad1.wav"
+          "packs/demo/feelings/sad1.wav"
         ],
         "title": "Sad",
         "altTitle": "",
@@ -269,7 +269,7 @@
         "image": "",
         "emoji": "🙃",
         "sound": [
-          "silly1.wav"
+          "packs/demo/feelings/silly1.wav"
         ],
         "title": "Silly",
         "altTitle": "",
@@ -279,7 +279,7 @@
         "image": "",
         "emoji": "😴",
         "sound": [
-          "sleepy1.wav"
+          "packs/demo/feelings/sleepy1.wav"
         ],
         "title": "Sleepy",
         "altTitle": "",
@@ -289,7 +289,7 @@
         "image": "",
         "emoji": "🤩",
         "sound": [
-          "excited1.wav"
+          "packs/demo/feelings/excited1.wav"
         ],
         "title": "Excited",
         "altTitle": "",
@@ -299,7 +299,7 @@
         "image": "",
         "emoji": "😠",
         "sound": [
-          "cross1.wav"
+          "packs/demo/feelings/cross1.wav"
         ],
         "title": "Cross",
         "altTitle": "",
@@ -309,7 +309,7 @@
         "image": "",
         "emoji": "😱",
         "sound": [
-          "surprised1.wav"
+          "packs/demo/feelings/surprised1.wav"
         ],
         "title": "Surprised",
         "altTitle": "",
@@ -319,7 +319,7 @@
         "image": "",
         "emoji": "😎",
         "sound": [
-          "cool1.wav"
+          "packs/demo/feelings/cool1.wav"
         ],
         "title": "Cool",
         "altTitle": "",
@@ -329,7 +329,7 @@
         "image": "",
         "emoji": "🥰",
         "sound": [
-          "love1.wav"
+          "packs/demo/feelings/love1.wav"
         ],
         "title": "Love",
         "altTitle": "",
@@ -339,7 +339,7 @@
         "image": "",
         "emoji": "😟",
         "sound": [
-          "worried1.wav"
+          "packs/demo/feelings/worried1.wav"
         ],
         "title": "Worried",
         "altTitle": "",
@@ -349,7 +349,7 @@
         "image": "",
         "emoji": "🥳",
         "sound": [
-          "proud1.wav"
+          "packs/demo/feelings/proud1.wav"
         ],
         "title": "Proud",
         "altTitle": "",
@@ -359,7 +359,7 @@
         "image": "",
         "emoji": "🤔",
         "sound": [
-          "thinking1.wav"
+          "packs/demo/feelings/thinking1.wav"
         ],
         "title": "Thinking",
         "altTitle": "",
@@ -369,7 +369,7 @@
         "image": "",
         "emoji": "😋",
         "sound": [
-          "yummy1.wav"
+          "packs/demo/feelings/yummy1.wav"
         ],
         "title": "Yummy",
         "altTitle": "",
@@ -379,7 +379,7 @@
         "image": "",
         "emoji": "🤢",
         "sound": [
-          "yucky1.wav"
+          "packs/demo/feelings/yucky1.wav"
         ],
         "title": "Yucky",
         "altTitle": "",
@@ -389,7 +389,7 @@
         "image": "",
         "emoji": "🥺",
         "sound": [
-          "shy1.wav"
+          "packs/demo/feelings/shy1.wav"
         ],
         "title": "Shy",
         "altTitle": "",
@@ -399,7 +399,7 @@
         "image": "",
         "emoji": "💪",
         "sound": [
-          "brave1.wav"
+          "packs/demo/feelings/brave1.wav"
         ],
         "title": "Brave",
         "altTitle": "",
@@ -409,7 +409,7 @@
         "image": "",
         "emoji": "😌",
         "sound": [
-          "calm1.wav"
+          "packs/demo/feelings/calm1.wav"
         ],
         "title": "Calm",
         "altTitle": "",
@@ -419,7 +419,7 @@
         "image": "",
         "emoji": "🤒",
         "sound": [
-          "poorly1.wav"
+          "packs/demo/feelings/poorly1.wav"
         ],
         "title": "Poorly",
         "altTitle": "",
@@ -429,7 +429,7 @@
         "image": "",
         "emoji": "😂",
         "sound": [
-          "laughing1.wav"
+          "packs/demo/feelings/laughing1.wav"
         ],
         "title": "Laughing",
         "altTitle": "",
@@ -439,7 +439,7 @@
         "image": "",
         "emoji": "🤫",
         "sound": [
-          "quiet1.wav"
+          "packs/demo/feelings/quiet1.wav"
         ],
         "title": "Quiet",
         "altTitle": "",
