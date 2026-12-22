@@ -1,8 +1,6 @@
 {
     "packs": [
         "packs/demo/demo.json",
-        "/bennys-matchy-match/packs/animals.json",
-        "/bennys-matchy-match/packs/miscellaneous.json",
-        "/bennys-matchy-match/packs/influencers/influencers.json"
+        "packs/night_sky/night_sky.json"
     ]
 }

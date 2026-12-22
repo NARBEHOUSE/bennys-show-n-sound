@@ -286,139 +286,90 @@ class Reveal {
     show(wheel, index, panel, onShown) {
         this.hide();
         this.showing = true;
-
         const start = wheel.panelWorldPoint(index);
-        const targetSize = WHEEL.R * REVEAL.SIZE;
-
-        // Dim layer between the wheel and the revealed art.
-        this.dim = this.scene.add.graphics().setDepth(20).setAlpha(0);
-        this.dim.fillStyle(THEME.BG_HEX, 1);
-        this.dim.fillRect(0, 0, W, H);
-        this.scene.tweens.add({
-            targets: this.dim, alpha: REVEAL.DIM, duration: REVEAL.MS, ease: 'Sine.easeOut'
-        });
-
-        // ── Caption first, so we can size the card around it ──────────────────
-        // The wheel spans y 109..539, so there is no y at which a bare caption
-        // avoids overlapping it. Instead of hunting for one, the reveal gets its
-        // own card: a solid panel that reads as a separate layer rather than
-        // text floating on top of the artwork behind it.
-        const caption = panel.title || '';
-        if (caption) {
-            this.label = this.scene.add.text(0, 0, caption, {
-                fontSize: '46px', fontFamily: 'Arial Black', color: THEME.TITLE,
-                stroke: '#000', strokeThickness: 7, align: 'center',
-                wordWrap: { width: targetSize + 190 }
-            }).setOrigin(0.5).setDepth(23).setAlpha(0);
+        const still = ShowStage.reduced();
+        const high = ShowStage.view.contrast;
+        const immersive = !high;
+        const cx = W/2, cy = REVEAL.CARD_Y-5;
+        const cardW=460, cardH=426;
+        this.bounds = { x:cx-cardW/2,y:cy-cardH/2,w:cardW,h:cardH };
+        this.dim = this.scene.add.graphics().setDepth(20);
+        this.dim.fillStyle(high ? 0 : 0x0b1028,high?1:immersive ? .53 : .83);
+        this.dim.fillRect(0,-300,W,H+600);
+        this.effects = ShowStage.revealProps(this.scene,panel);
+        this.card = this.scene.add.graphics().setDepth(21);
+        const card = this.card;
+        const {x,y}=this.bounds;
+        if(immersive){
+            for(let i=16;i>0;i-=4){
+                card.fillStyle(i>8?0x592248:0xb24b50);
+                card.fillRoundedRect(x,y+i,cardW,cardH,36);
+            }
         }
-
-        const capH = this.label ? this.label.height : 0;
-        const cardW = Math.max(targetSize + 150,
-                               this.label ? this.label.width + 70 : 0);
-        const cardH = targetSize + capH + 96;
-        const cardY = REVEAL.CARD_Y;
-        const artY = cardY - cardH / 2 + 40 + targetSize / 2;
-
-        this.bounds = { x: W / 2 - cardW / 2, y: cardY - cardH / 2, w: cardW, h: cardH };
-
-        // Chunky rounded card with a drop shadow and a pink keyline, so the
-        // result reads like a sticker rather than a dialog box.
-        this.card = this.scene.add.graphics().setDepth(21).setAlpha(0);
-        const cx0 = W / 2 - cardW / 2, cy0 = cardY - cardH / 2;
-        this.card.fillStyle(0x000000, 0.40);
-        this.card.fillRoundedRect(cx0 + 6, cy0 + 10, cardW, cardH, 38);
-        this.card.fillStyle(0x342a78, 1);
-        this.card.fillRoundedRect(cx0, cy0, cardW, cardH, 38);
-        this.card.fillStyle(0xffffff, 0.07);
-        this.card.fillRoundedRect(cx0 + 14, cy0 + 10, cardW - 28, cardH * 0.3, 28);
-        this.card.lineStyle(7, cssToHex('#ffd54a'), 1);
-        this.card.strokeRoundedRect(cx0, cy0, cardW, cardH, 38);
-        this.card.lineStyle(3, cssToHex('#ff8fab'), 0.9);
-        this.card.strokeRoundedRect(cx0 + 10, cy0 + 10, cardW - 20, cardH - 20, 30);
-        this.scene.tweens.add({
-            targets: this.card, alpha: 1, duration: REVEAL.MS * 0.6, ease: 'Sine.easeOut'
-        });
-
-        if (this.label) {
-            this.label.setPosition(W / 2, cardY + cardH / 2 - 30 - capH / 2);
-            this.scene.tweens.add({
-                targets: this.label, alpha: 1, duration: REVEAL.MS, delay: 120
-            });
+        card.fillStyle(high?0:0x20204d,1);
+        card.fillRoundedRect(x,y,cardW,cardH,36);
+        card.lineStyle(high?5:7,high?0xffffff:0xffd560);
+        card.strokeRoundedRect(x,y,cardW,cardH,36);
+        if(immersive) {
+            card.lineStyle(3,0xf798b7);
+            card.strokeRoundedRect(x+10,y+10,cardW-20,cardH-20,25);
+            for(let i=0;i<11;i++) for (const sign of [-1,1]){
+                card.fillStyle(i%2?0xffebbc:0xffc9db,1);
+                card.fillCircle(cx+sign*199,y+47+i*33,4);
+            }
         }
-
-        const key = panel._textureKey;
-        if (panel.emoji) {
-            // Emoji reveal: fly it out of the sector at wheel size, then grow.
-            const t = makeEmoji(this.scene, start.x, start.y, panel.emoji, targetSize);
-            t.setDepth(22).setRotation(start.rot);
-            // makeEmoji already scales the texture down to its display size, so
-            // the animation is relative to that base rather than to 1.
-            const base = t._baseScale;
-            t.setScale(base * ((wheel.artSize() / targetSize) || 0.3));
-            this.obj = t;
-            this.scene.tweens.add({
-                targets: t,
-                x: W / 2, y: artY, rotation: 0, scale: base,
-                duration: REVEAL.MS, ease: 'Back.easeOut',
-                onComplete: () => { this._bob(t); if (onShown) onShown(); }
-            });
-        } else if (key && this.scene.textures.exists(key)) {
-            const img = this.scene.add.image(start.x, start.y, key).setDepth(22);
-            const src = this.scene.textures.get(key).getSourceImage();
-            const longest = Math.max(src.width || 1, src.height || 1);
-            img.setRotation(start.rot);
-            img.setScale(wheel.artSize() / longest);
-            this.obj = img;
-
-            this.scene.tweens.add({
-                targets: img,
-                x: W / 2,
-                y: artY,
-                rotation: 0,
-                scale: targetSize / longest,
-                duration: REVEAL.MS,
-                ease: 'Back.easeOut',
-                onComplete: () => { this._bob(img); if (onShown) onShown(); }
-            });
+        const key=panel._textureKey;
+        const hasTexture=key&&this.scene.textures.exists(key);
+        const hasArt=hasTexture||panel.emoji;
+        const title=panel.title||panel.altTitle||'';
+        if(hasArt && title) {
+            this.label=this.scene.add.text(cx,y+cardH-55,title,{
+                fontFamily:FONT_FUN,fontSize:'45px',fontStyle:'bold',
+                color:high?'#fff':'#ffe796',align:'center',
+                wordWrap:{width:374,useAdvancedWrap:true}
+            }).setOrigin(.5).setDepth(23);
+            this.label.setScale(Math.min(1,87/this.label.height,370/this.label.width));
+        }
+        const artY=this.label ? cy-38 : cy;
+        const size=this.label ? 278 : 330;
+        let targetScale=1;
+        if(hasTexture && !panel.emoji) {
+            this.obj=this.scene.add.image(cx,artY,key);
+            targetScale=size/Math.max(this.obj.width,this.obj.height);
+        } else if(panel.emoji) {
+            this.obj=makeEmoji(this.scene,cx,artY,panel.emoji,size);
+            targetScale=this.obj._baseScale;
         } else {
-            // Text-only panel: present the title big in place of artwork.
-            const t = this.scene.add.text(W / 2, artY, panel.title || '?', {
-                fontSize: '64px', fontFamily: 'Arial Black', color: THEME.TEXT,
-                stroke: '#000', strokeThickness: 6, align: 'center',
-                wordWrap: { width: targetSize + 100 }
-            }).setOrigin(0.5).setDepth(22).setScale(0.4);
-            this.obj = t;
-            this.scene.tweens.add({
-                targets: t, scale: 1, duration: REVEAL.MS, ease: 'Back.easeOut',
-                onComplete: () => { if (onShown) onShown(); }
-            });
+            this.obj=this.scene.add.text(cx,artY,title||'?',{
+                fontFamily:FONT_FUN,fontSize:'60px',fontStyle:'bold',color:'#fff',
+                wordWrap:{width:350,useAdvancedWrap:true},align:'center'
+            }).setOrigin(.5);
+            targetScale=Math.min(1,340/this.obj.width,330/this.obj.height);
         }
-    }
-
-    /**
-     * Gentle float once it has landed. Keeps the result feeling alive while the
-     * player looks at it, without demanding attention or flashing — which
-     * matters when the audience may have visual sensitivities.
-     */
-    _bob(obj) {
-        if (!obj || !this.showing) return;
+        this.obj.setDepth(22).setScale(targetScale);
+        if(still) {
+            onShown?.();
+            return;
+        }
+        // One entrance. The card remains still and dismissible until the
+        // next deliberate press. Dismissing early cancels the pending sound.
+        const art=this.obj;
+        art.setPosition(start.x,start.y).setRotation(Math.atan2(Math.sin(start.rot),Math.cos(start.rot)))
+           .setScale(targetScale*(wheel.artSize()/size));
         this.scene.tweens.add({
-            targets: obj,
-            y: obj.y - 9,
-            duration: 1250,
-            ease: 'Sine.easeInOut',
-            yoyo: true,
-            repeat: -1
+            targets:art,x:cx,y:artY,rotation:0,scale:targetScale,
+            duration:REVEAL.MS,ease:immersive?'Back.easeOut':'Cubic.easeOut',
+            onComplete:()=>{if(this.showing&&this.obj===art)onShown?.()}
         });
     }
 
     hide() {
         if (!this.showing) return;
         this.showing = false;
-        [this.obj, this.label, this.card, this.dim].forEach(o => {
+        [this.obj, this.label, this.card, this.dim, this.effects].forEach(o => {
             if (o) { this.scene.tweens.killTweensOf(o); o.destroy(); }
         });
-        this.obj = this.label = this.card = this.dim = null;
+        this.obj = this.label = this.card = this.dim = this.effects = null;
         this.bounds = null;
     }
 }
@@ -620,44 +571,35 @@ class ScanInput {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 class FunScanList extends ScanList {
+    constructor(scene,cfg) {
+        super(scene,{...cfg,...ShowView.list(scene,cfg)});
+    }
     _draw() {
-        const g = this.gfx;
+        const g=this.gfx;
         g.clear();
-        this.labels.forEach((t, i) => {
-            const sel = this.index >= 0 && i === this.index;
-            const x = t._cx - this.itemW / 2;
-            const y = t._cy - this.itemH / 2;
-            const r = Math.min(this.itemH / 2, 22);   // full pill, not a soft rect
-
-            if (this.transparent && !sel) { t.setColor('#ffffff'); t.setScale(1); return; }
-
-            if (sel) {
-                // Chunky drop shadow + bright fill + thick outline. The scale
-                // bump is bigger than the stock list's so the highlight is
-                // obvious from across a room.
-                g.fillStyle(0x000000, 0.35);
-                g.fillRoundedRect(x + 3, y + 5, this.itemW, this.itemH, r);
-                g.fillStyle(THEME.BTN_SEL_FILL, 1);
-                g.fillRoundedRect(x, y, this.itemW, this.itemH, r);
-                g.lineStyle(4, THEME.BTN_SEL_EDGE, 1);
-                g.strokeRoundedRect(x, y, this.itemW, this.itemH, r);
-                // Glossy top highlight.
-                g.fillStyle(0xffffff, 0.30);
-                g.fillRoundedRect(x + 8, y + 5, this.itemW - 16, this.itemH * 0.34, r * 0.7);
-                t.setColor(THEME.BTN_SEL_TEXT);
-                t.setScale(1.10);
-            } else {
-                g.fillStyle(0x000000, 0.28);
-                g.fillRoundedRect(x + 2, y + 4, this.itemW, this.itemH, r);
-                g.fillStyle(THEME.BTN_FILL, 1);
-                g.fillRoundedRect(x, y, this.itemW, this.itemH, r);
-                g.lineStyle(3, THEME.BTN_EDGE, 1);
-                g.strokeRoundedRect(x, y, this.itemW, this.itemH, r);
-                g.fillStyle(0xffffff, 0.10);
-                g.fillRoundedRect(x + 8, y + 4, this.itemW - 16, this.itemH * 0.30, r * 0.7);
-                t.setColor(THEME.BTN_TEXT);
-                t.setScale(1);
+        const high=ShowStage.view.contrast;
+        this.labels.forEach((t,i)=>{
+            const active=i===this.index;
+            const w=this.itemW,h=this.itemH,x=t._cx-w/2,y=t._cy-h/2;
+            const radius=Math.min(17,h*.32);
+            if(t.style.fontFamily!==FONT_FUN)t.setFontFamily(FONT_FUN);
+            const play=this.options[i].value==='play';
+            const light=active||(!high&&play);
+            if(!high){
+                g.fillStyle(0x050b27, .7);
+                g.fillRoundedRect(x,y+6,w,h,radius);
             }
+            const fill=active?0xffdb49:high?0x000000:play?0x70ecda:0x41397c;
+            g.fillStyle(fill,1);
+            g.fillRoundedRect(x,y,w,h,radius);
+            g.lineStyle(active?5:high?3:2,active||high?0xffffff:play?0xbcfff1:0x8c82cf);
+            g.strokeRoundedRect(x,y,w,h,radius);
+            if(active){
+                g.fillStyle(0x17112b);
+                g.fillTriangle(x+9,y+h/2-7,x+18,y+h/2,x+9,y+h/2+7);
+            }
+            t.setColor(light?'#17112b':'#ffffff');
+            t.setScale(Math.min(1,(w-40)/Math.max(1,t.width),(h-8)/Math.max(1,t.height)));
         });
     }
 }
@@ -696,7 +638,7 @@ class Party {
                 alpha: { start: 1, end: 0.25 },
                 tint: PARTY,
                 emitting: false
-            }).setDepth(60);
+            }).setDepth(20.1);
             em.explode(count || 55, x, y);
             // Emitters are one-shot here; clean up once the longest life ends.
             this.scene.time.delayedCall(2200, () => em.destroy());

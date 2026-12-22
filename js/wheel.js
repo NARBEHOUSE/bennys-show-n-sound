@@ -659,6 +659,15 @@ class Wheel {
     spin(durationMs, onDone) {
         if (this.spinning || this.n < 1) return false;
         this.spinning = true;
+        // Optional instant display uses exactly the same winner and no-repeat logic.
+        if (typeof ShowStage !== 'undefined' && ShowStage.reduced()) {
+            const target = this._pickWinner();
+            this.container.rotation = WHEEL.POINTER - WheelGeom.sectorMid(target, this.n);
+            this.spinning = false;
+            this.lastWinner = target;
+            onDone?.(target, this.panels[target]);
+            return true;
+        }
 
         // Little anticipation wind-up before it takes off — the wheel rocks
         // backwards, then launches. Costs 200ms and makes the spin feel alive.

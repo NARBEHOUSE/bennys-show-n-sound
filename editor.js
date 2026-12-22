@@ -796,6 +796,7 @@ function drawWheelInto(cv, highlight) {
 
 function pickAsset(panelIndex, kind) {
     pendingTarget = { panelIndex, kind };
+    document.getElementById('btn-local-art').style.display = kind === 'image' ? '' : 'none';
     document.getElementById('selector-title').textContent =
         kind === 'image' ? 'Add a picture' : 'Add a sound';
     document.getElementById('btn-emoji').style.display = kind === 'image' ? '' : 'none';
@@ -809,6 +810,51 @@ function pickAsset(panelIndex, kind) {
         : 'Sounds are stored inside the pack file so it works offline.';
     document.getElementById('selector-list').innerHTML = '';
     openModal('selector-modal');
+    if (kind === 'image') browseLocalArt();
+}
+
+// The built-in gallery uses only bundled files. Do not preload online search
+// results or use a browser's custom pack or asset overrides here.
+async function browseLocalArt() {
+    const owner = pendingTarget;
+    if (!owner || owner.kind !== 'image') return;
+    const list = document.getElementById('selector-list');
+    list.replaceChildren();
+    const packs = ['packs/demo/demo.json', 'packs/night_sky/night_sky.json'];
+    for (const pack of packs) {
+        try {
+            const response = await fetch(pack+'?v=2026.12.22.1');
+            if (!response.ok) continue;
+            const {categories} = await response.json();
+            if (owner !== pendingTarget) return;
+            for (const [category, cards] of Object.entries(categories)) {
+                const folder = ShownSoundPacks.categoryToFolderName(category);
+                for (const {title, image} of cards) {
+                    if (!image || !/^(?:packs\/demo\/[a-z0-9_-]+\/)?[a-z0-9_-]+\.svg$/i.test(image)) continue;
+                    const url = image.includes('/') ? image : ShownSoundPacks.packBasePath(pack) + folder + '/' + image;
+                    const button = document.createElement('button');
+                    button.className = 'asset-item';
+                    button.type = 'button';
+                    const im = document.createElement('img');
+                    im.alt = '';
+                    im.src = url;
+                    button.append(im, document.createTextNode(title));
+                    button.title = category + ' · ' + title;
+                    button.onclick = async () => {
+                        try {
+                            const art = await fetch(url);
+                            if (!art.ok) throw Error('Missing game picture');
+                            const data = await art.text();
+                            if (owner !== pendingTarget) return;
+                            // Embed the chosen SVG so exported custom packs work on their own.
+                            applyAsset('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data));
+                        } catch { toast('Could not load that game picture.', true); }
+                    };
+                    list.append(button);
+                }
+            }
+        } catch { /* Leave file upload available if a pack is absent. */ }
+    }
 }
 
 function applyAsset(dataUri) {
@@ -841,7 +887,7 @@ function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 // Each panel therefore keeps two things:
 //   image  -- the ORIGINAL value, exported verbatim so packs round-trip
 //   _src   -- a resolved URL, for display only
-// Never export _src: a resolved '../BENNYSMATCHYMATCH/...' path would not
+// Never export _src: a resolved 'packs/...' path would not
 // survive the game's own resolver on the way back in.
 // -----------------------------------------------------------------------------
 

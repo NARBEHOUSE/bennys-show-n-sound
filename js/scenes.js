@@ -27,40 +27,15 @@ function exitToHub() {
     }
 }
 
-/**
- * Open the pack editor.
- *
- * Inside the hub's Electron shell this hands off to the main process, which
- * serves the editor over localhost and opens it in Chrome — editors need real
- * mouse and keyboard, which an Electron iframe handles badly. Outside the hub
- * (or if that fails) it falls back to a plain window.open. Same pattern as
- * BENNYSMINIGOLF/js/menu.js and BENNYSPEGGLE.
- */
 function openShowNSoundEditor() {
-    const fallback = () => {
-        try { window.open('editor.html', '_blank'); }
-        catch (e) { console.warn('[Editor] could not open editor.html', e); }
-    };
-    const api = (typeof window !== 'undefined') ? window.electronAPI : null;
-    if (api && api.editor && typeof api.editor.open === 'function') {
-        api.editor.open('shownsound').then(result => {
-            if (result && result.success) {
-                console.log('[Editor] opened in Chrome:', result.url);
-            } else {
-                console.warn('[Editor] launch failed:', result && result.error);
-                fallback();
-            }
-        }).catch(err => { console.warn('[Editor] launch error:', err); fallback(); });
-    } else {
-        fallback();
-    }
+    window.open('editor.html', '_blank', 'noopener');
 }
 
 // Shown before leaving the switch-accessible game for a mouse-driven tool.
 const EDITOR_WARN = [
+    { label: 'Cancel', value: 'editor-cancel' },
     { label: 'Continue (mouse needed)', value: 'editor-go',
-      speakText: 'Continue. The editor needs a mouse and keyboard.' },
-    { label: 'Cancel', value: 'editor-cancel' }
+      speakText: 'Continue. The editor needs a mouse and keyboard.' }
 ];
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -72,7 +47,7 @@ const EDITOR_WARN = [
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const SETTINGS_LAYOUT = {
-    columns: 2, itemW: 330, itemH: 54, gap: 14, fontSize: '20px'
+    columns: 2, itemW: 405, itemH: 62, gap: 15, fontSize: '23px'
 };
 
 function settingsOptions(audio) {
@@ -81,6 +56,7 @@ function settingsOptions(audio) {
     const a = audio.settings;
     const ttsOn = vm && vm.getSettings ? vm.getSettings().ttsEnabled !== false : true;
     return [
+        ...ShowStage.options(),
         { label: `Auto Scan: ${sm && sm.getSettings().autoScan ? 'On' : 'Off'}`, value: 'autoscan' },
         { label: `Scan Speed: ${sm ? (sm.getScanInterval() / 1000) + 's' : 'n/a'}`, value: 'speed' },
         { label: `Panel Sounds: ${a.panelEnabled ? 'On' : 'Off'}`, value: 'panelsound' },
@@ -102,6 +78,9 @@ function applySetting(value, audio) {
     const sm = window.NarbeScanManager;
     const vm = window.NarbeVoiceManager;
     switch (value) {
+        case 'motion':
+        case 'contrast':
+            ShowStage.cycle(value); return 'refresh';
         case 'autoscan':
             if (sm) sm.updateSettings({ autoScan: !sm.getSettings().autoScan });
             return 'refresh';
@@ -239,7 +218,9 @@ function addDecodedTexture(scene, key, url) {
             try {
                 if (isSvgImage(url)) {
                     const canvas = document.createElement('canvas');
-                    const scale = 1024 / Math.max(im.width, im.height);
+                    // Every category is previewed. Decode only enough for a full-size card.
+                    const size = Math.min(1024, Math.max(512, 256 * (window.__GAME_ZOOM || 1)));
+                    const scale = size / Math.max(im.width, im.height);
                     canvas.width = Math.max(1, Math.round(im.width * scale));
                     canvas.height = Math.max(1, Math.round(im.height * scale));
                     const ctx = canvas.getContext('2d');
@@ -324,35 +305,14 @@ function loadPanelImages(scene, panels, done) {
         });
 }
 
-/**
- * A soft radial wash behind the wheel so it sits in a pool of light instead of
- * floating on flat black. Built once as a texture — a Graphics gradient would
- * mean hundreds of stacked circles.
- */
-function paintGlow(scene, cx, cy, radius) {
-    const key = 'ss_glow';
-    if (!scene.textures.exists(key)) {
-        const size = 512;
-        const tex = scene.textures.createCanvas(key, size, size);
-        const ctx = tex.getContext();
-        const grd = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-        grd.addColorStop(0, 'rgba(122, 96, 240, 0.55)');
-        grd.addColorStop(0.55, 'rgba(90, 66, 200, 0.22)');
-        grd.addColorStop(1, 'rgba(60, 40, 150, 0)');
-        ctx.fillStyle = grd;
-        ctx.fillRect(0, 0, size, size);
-        tex.refresh();
-    }
-    const g = scene.add.image(cx, cy, key).setDepth(-1);
-    g.setDisplaySize(radius * 3.1, radius * 3.1);
-    return g;
-}
-
 /** Shared page furniture: background wash + a title strip. */
 function paintBackdrop(scene, titleText, subText) {
     scene.cameras.main.setBackgroundColor(THEME.BG);
 
-    const g = scene.add.graphics().setDepth(0);
+    ShowStage.background(scene);
+    for (const previous of scene.headerParts || []) previous.destroy();
+    const g = scene.add.graphics().setY(ShowView.top).setDepth(0);
+    scene.headerParts=[g];
     g.fillStyle(0x2a1f63, 1);
     g.fillRect(0, 0, W, HEADER_H - 4);
     g.fillStyle(0xffffff, 0.06);
@@ -362,18 +322,22 @@ function paintBackdrop(scene, titleText, subText) {
     g.lineStyle(2, cssToHex('#ff8fab'), 0.7);
     g.lineBetween(0, HEADER_H, W, HEADER_H);
 
-    scene.add.text(W / 2, 24, titleText, {
+    const heading=scene.add.text(W / 2, ShowView.top+24, titleText, {
         fontSize: '30px', fontFamily: FONT_FUN, fontStyle: 'bold',
         color: THEME.TITLE, stroke: '#2b1a60', strokeThickness: 7
     }).setOrigin(0.5).setDepth(1);
 
+    heading.setScale(Math.min(1,(ShowView.width-25)/heading.width));
+    scene.headerParts.push(heading);
     if (subText) {
         // Bold to match the title: the rounded faces in FONT_FUN only ship a
         // bold weight, so a regular-weight run falls through to a different
         // face entirely and the two lines stop looking related.
-        scene.add.text(W / 2, 49, subText, {
-            fontSize: '15px', fontFamily: FONT_FUN, fontStyle: 'bold', color: '#cfc3ff'
+        const sub=scene.add.text(W / 2, ShowView.top+49, subText, {
+            fontSize: ShowView.tall?'19px':'15px', fontFamily: FONT_FUN, fontStyle: 'bold', color: '#cfc3ff'
         }).setOrigin(0.5).setDepth(1);
+        sub.setScale(Math.min(1,(ShowView.width-25)/sub.width));
+        scene.headerParts.push(sub);
     }
 }
 
@@ -393,7 +357,11 @@ class BootScene extends Phaser.Scene {
 
         window.__ssAudio = window.__ssAudio || new AudioSystem();
 
-        ShownSoundPacks.load().then(cats => {
+        Promise.all([
+            ShownSoundPacks.load(),
+            document.fonts.load('bold 24px "Atkinson Hyperlegible"').catch(()=>{}),
+            document.fonts.load('bold 80px "Baloo 2"').catch(()=>{})
+        ]).then(([cats]) => {
             if (!cats.length) {
                 msg.setText(
                     'No categories found.\n\n' +
@@ -422,54 +390,15 @@ class BootScene extends Phaser.Scene {
 class TitleScene extends Phaser.Scene {
     constructor() { super({ key: 'TitleScene' }); }
 
-    create() {
+    create(data = {}) {
         setupCamera(this);
         this.audio = window.__ssAudio;
         this.cameras.main.setBackgroundColor(THEME.BG);
 
-        paintGlow(this, W / 2, 200, 210);
-
-        this.add.text(W / 2, 128, "Benny's", {
-            fontSize: '40px', fontFamily: FONT_FUN, fontStyle: 'bold',
-            color: '#cfc3ff', stroke: '#2b1a60', strokeThickness: 6
-        }).setOrigin(0.5);
-
-        const title = this.add.text(W / 2, 194, "Show n Sound", {
-            fontSize: '68px', fontFamily: FONT_FUN, fontStyle: 'bold',
-            color: THEME.TITLE, stroke: '#2b1a60', strokeThickness: 12
-        }).setOrigin(0.5);
-        // Slow breathing pulse — enough life to feel inviting, slow enough not
-        // to be a distraction for someone scanning the menu underneath it.
-        this.tweens.add({
-            targets: title, scale: 1.045, duration: 1600,
-            ease: 'Sine.easeInOut', yoyo: true, repeat: -1
-        });
-
-        // Emoji garland. Purely decorative, and each one drifts on its own
-        // offset so the row never pulses in lockstep.
-        const deco = ['🎡', '🐮', '🚂', '🎺', '🦁', '🎈', '⭐'];
-        deco.forEach((e, i) => {
-            const x = 110 + i * ((W - 220) / (deco.length - 1));
-            const t = makeEmoji(this, x, 292, e, 46);
-            t.setAlpha(0.95);
-            this.tweens.add({
-                targets: t, y: 282, angle: i % 2 ? 7 : -7,
-                duration: 1400 + i * 130, ease: 'Sine.easeInOut',
-                yoyo: true, repeat: -1, delay: i * 90
-            });
-        });
-
-        const nCats = ShownSoundPacks.getCategories().length;
-        this.capTxt = this.add.text(W / 2, 340,
-            `${nCats} categor${nCats === 1 ? 'y' : 'ies'} ready to play`, {
-                fontSize: '18px', fontFamily: FONT_FUN, color: '#b9aee8'
-            }).setOrigin(0.5);
-
-        // Two columns: five items stacked would run past the bottom of the
-        // screen, and it matches how Settings is laid out.
+        ShowStage.drawCover(this);
         this.list = new FunScanList(this, {
-            x: W / 2, y: 460, itemW: 400, itemH: 58, gap: 14,
-            fontSize: '25px', fontFamily: FONT_FUN,
+            x: 255, y: 379, itemW: 354, itemH: 66, gap: 16,
+            fontSize: '30px', fontFamily: FONT_FUN,
             audio: this.audio,
             options: [
                 { label: 'Play', value: 'play' },
@@ -484,6 +413,10 @@ class TitleScene extends Phaser.Scene {
             }
         });
 
+        if (data.restoreIndex >= 0) {
+            this.list.index=data.restoreIndex;
+            this.list._draw();
+        }
         this.input_ = new ScanInput(this, {
             forward:  () => this.list.next(false),
             backward: () => this.list.prev(false),
@@ -500,12 +433,16 @@ class TitleScene extends Phaser.Scene {
 class SettingsScene extends Phaser.Scene {
     constructor() { super({ key: 'SettingsScene' }); }
 
-    create() {
+    create(data = {}) {
         setupCamera(this);
         this.audio = window.__ssAudio;
         paintBackdrop(this, 'Settings', 'Press your switch to move, Enter to change');
         this.build();
 
+        if (data.restoreIndex >= 0) {
+            this.list.index=data.restoreIndex;
+            this.list._draw();
+        }
         this.input_ = new ScanInput(this, {
             forward:  () => this.list.next(false),
             backward: () => this.list.prev(false),
@@ -515,6 +452,7 @@ class SettingsScene extends Phaser.Scene {
     }
 
     build(keepIndex) {
+        if (keepIndex) ShowStage.background(this);
         const idx = keepIndex && this.list ? this.list.index : -1;
         if (this.list) this.list.destroy();
 
@@ -537,7 +475,7 @@ class SettingsScene extends Phaser.Scene {
     /** Two-option confirm before handing over to a mouse-driven tool. */
     showEditorWarning() {
         this.list.destroy();
-        this.warnTxt = this.add.text(W / 2, 240,
+        this.warnTxt = this.add.text(W / 2, ShowView.tall?H/2-90:240,
             'The editor needs a mouse and keyboard.\nIt opens in its own window.', {
                 fontSize: '20px', fontFamily: FONT_FUN, color: '#ffd6e7',
                 align: 'center', lineSpacing: 4,
@@ -556,7 +494,7 @@ class SettingsScene extends Phaser.Scene {
                 this.scene.restart();
             }
         });
-        this.audio.speak('The editor needs a mouse and keyboard.', true);
+        this.audio.speak('The editor needs a mouse and keyboard. Switch scanning will stop. Cancel or continue.', true);
     }
 }
 
@@ -580,13 +518,14 @@ class SettingsScene extends Phaser.Scene {
 class CategoryScene extends Phaser.Scene {
     constructor() { super({ key: 'CategoryScene' }); }
 
-    create() {
+    create(data = {}) {
         setupCamera(this);
         this.audio = window.__ssAudio;
         const cats = ShownSoundPacks.getCategories();
 
         paintBackdrop(this, 'Pick a Category', 'Press your switch to move, Enter to choose');
 
+        this.choice = null;
         this.entries = cats.map((c, i) => ({
             kind: 'category',
             category: c,
@@ -603,7 +542,10 @@ class CategoryScene extends Phaser.Scene {
         this.previewAudio = null;
         this.lastPreviewAt = 0;
 
-        const cardW = 460, cardH = 300, cardX = W / 2 - cardW / 2, cardY = 118;
+        const {tall,width,height,top,bottom}=ShowView;
+        const cardW = tall?Math.min(530,width-56):518;
+        const cardH = tall?Math.min(height-352,540):390;
+        const cardX = W / 2 - cardW / 2, cardY = tall?H/2-cardH/2-38:105;
         this._card = { x: cardX, y: cardY, w: cardW, h: cardH };
 
         this.card = this.add.graphics().setDepth(2);
@@ -627,21 +569,36 @@ class CategoryScene extends Phaser.Scene {
             stroke: '#000', strokeThickness: 4
         }).setOrigin(0.5).setDepth(5);
         this.countTxt = this.add.text(W / 2, cardY + cardH - capH + 54, '', {
-            fontSize: '15px', fontFamily: FONT_FUN, color: '#e8e2ff'
+            fontSize: tall?'20px':'15px', fontFamily: FONT_FUN, color: '#e8e2ff'
         }).setOrigin(0.5).setDepth(5);
 
-        this.leftBtn = this._arrow(cardX - 55, cardY + cardH / 2, '◀', () => this.cycle(-1));
-        this.rightBtn = this._arrow(cardX + cardW + 55, cardY + cardH / 2, '▶', () => this.cycle(1));
+        const arrowY = tall?cardY+cardH+86:cardY+cardH/2;
+        const arrowDX = tall?cardW/2-53:cardW/2+55;
+        this.leftBtn = this._arrow(W/2-arrowDX, arrowY, '◀', () => this.cycle(-1));
+        this.rightBtn = this._arrow(W/2+arrowDX, arrowY, '▶', () => this.cycle(1));
+        if (tall) {
+            this.add.text(W/2,cardY-(cardY-top-65)/2,'Tap the picture to choose',{
+                fontSize:'25px',fontFamily:FONT_FUN,fontStyle:'bold',color:'#fff1a8'
+            }).setOrigin(.5).setDepth(4);
+            this.backButton=this.add.rectangle(W/2,arrowY,176,76,0x41397c)
+                .setStrokeStyle(3,0x989bda).setDepth(5).setInteractive({useHandCursor:true})
+                .on('pointerdown',()=>this.leaveScene('TitleScene'));
+            this.add.text(W/2,arrowY,'Back',{fontSize:'27px',fontFamily:FONT_FUN,fontStyle:'bold',color:'#fff'}).setOrigin(.5).setDepth(6);
+        }
 
         // Tap the card itself to choose it — the mouse/touch equivalent of
         // Enter, mirroring "tap the wheel to spin" on the next screen.
         this.add.zone(cardX + cardW / 2, cardY + cardH / 2, cardW, cardH)
             .setOrigin(0.5).setDepth(3.5).setInteractive({ useHandCursor: true })
-            .on('pointerdown', () => this.selectCurrent());
+            .on('pointerdown', () => {
+                // A manual tap on the resting card first highlights the preview.
+                if (this.index<0) this.cycle(1);
+                else this.selectCurrent();
+            });
 
-        this.add.text(W / 2, H - 22,
-            'Tap Space = next   ·   hold Space = back   ·   Enter = choose', {
-                fontSize: '15px', fontFamily: FONT_FUN, color: '#cfc3ff'
+        this.add.text(W / 2, tall?bottom-45:H-22,
+            tall?'Use the arrows to browse\nSpace to scan   ·   Enter to choose':'Tap Space = next   ·   hold Space = back   ·   Enter = choose', {
+                fontSize: tall?'20px':'15px', fontFamily: FONT_FUN, color: '#cfc3ff',align:'center'
             }).setOrigin(0.5).setDepth(4);
 
         this.preloadFrames(() => {
@@ -655,6 +612,10 @@ class CategoryScene extends Phaser.Scene {
                 this.audio.speak('Pick a category', true);
             }
             this._startAutoScanTimer();
+            if (data.restoreIndex >= 0) {
+                const row=this.entries[data.restoreIndex];
+                if (row) this.choice.align(row.kind==='back'?'back':row.category.key);
+            }
         });
 
         this.input_ = new ScanInput(this, {
@@ -684,8 +645,8 @@ class CategoryScene extends Phaser.Scene {
 
     _arrow(x, y, glyph, onClick) {
         const c = this.add.container(x, y).setDepth(5);
-        const bg = this.add.circle(0, 0, 28, THEME.HUB).setStrokeStyle(2, THEME.RIM, 0.8);
-        const t = this.add.text(0, 0, glyph, { fontSize: '26px', fontFamily: FONT_FUN, color: THEME.RIM }).setOrigin(0.5);
+        const bg = this.add.circle(0, 0, ShowView.tall?45:28, THEME.HUB).setStrokeStyle(2, THEME.RIM, 0.8);
+        const t = this.add.text(0, 0, glyph, { fontSize: ShowView.tall?'32px':'26px', fontFamily: FONT_FUN, color: '#ffe27a' }).setOrigin(0.5);
         c.add([bg, t]);
         bg.setInteractive({ useHandCursor: true });
         bg.on('pointerdown', onClick);
@@ -708,15 +669,26 @@ class CategoryScene extends Phaser.Scene {
                 badge:{update(value,c){status=value;badge.update(value,{state:c.state});},destroy(){badge.destroy();host.remove();}},
                 onHighlight:(item,state)=>{const changed=this.index!==state.index;this.index=state.index;
                     if(changed&&item)this.showEntry(this.index,false,1);
-                    else if(!item){this.stopSlideTimer();this.stopPreviewAudio();this.showFrame(null,true);this.nameTxt.setText('');this.countTxt.setText('');}
+                    else if(!item){
+                        this.stopSlideTimer();
+                        this.stopPreviewAudio();
+                        this.showFrame(this.entries.find(e=>e.frames?.length)?.frames[0]||null,true);
+                        this.nameTxt.setText('Choose a category');
+                        this.countTxt.setText((this.entries.length-1)+' available');
+                    }
                     this.drawCardShell();
                     if(item){this.nameTxt.setText((item.source.kind==='back'?'← Back to Main Menu':item.source.category.name));}
+                    this.nameTxt.setScale(Math.min(1,(this._card.w-18)/Math.max(1,this.nameTxt.width)));
                     if(status==='Paused'){const r=this._card,g=this.card;g.lineStyle(4,0xffffff,1);g.fillStyle(0xffffff,1);for(let x=r.x;x<=r.x+r.w;x+=8){g.fillCircle(x,r.y,2);g.fillCircle(x,r.y+r.h,2);}for(let y=r.y;y<=r.y+r.h;y+=8){g.fillCircle(r.x,y,2);g.fillCircle(r.x+r.w,y,2);}}
                 },onSelect:()=>this.selectCurrent(true)});
             this.choiceHost=host;this.__stationaryChoice={active:true,scene:this,_choice:{adapter:this.choice}};
-            this.events.once('shutdown',()=>{this.__stationaryChoice.active=false;this.choice.dispose();});
+            this.events.once('shutdown',()=>{this.__stationaryChoice.active=false;this.choice.dispose();this.choice=null;});
         }
-        this.choice.sync({key:'categories',statusHost:this.choiceHost,items:this.entries.map(e=>({id:e.kind==='back'?'back':String(e.category.id||e.category.name),label:e.kind==='back'?'Back to main menu':e.category.name+'. '+Math.min(e.category.panels.length,PANEL_MAX)+' pictures.',source:e}))});
+        this.choice.sync({key:'categories',statusHost:this.choiceHost,items:this.entries.map(e=>({
+            id:e.kind==='back'?'back':e.category.key,
+            label:e.kind==='back'?'Back to main menu':e.category.name+'. '+ShownSoundPacks.playCount(e.category)+' pictures.',
+            source:e
+        }))});
     }
 
     _stopAutoScanTimer() {
@@ -751,7 +723,7 @@ class CategoryScene extends Phaser.Scene {
         }
 
         this.frameIndex = 0;
-        const n = Math.min(entry.category.panels.length, PANEL_MAX);
+        const n = ShownSoundPacks.playCount(entry.category);
         this.nameTxt.setText(entry.category.name);
         this.countTxt.setText(`${n} picture${n === 1 ? '' : 's'}`);
         if(!this.choice)this.audio.speak(`${entry.category.name}. ${n} picture${n === 1 ? '' : 's'}.`, true);
@@ -763,7 +735,7 @@ class CategoryScene extends Phaser.Scene {
      *  them one at a time and, occasionally (never overlapping, never more
      *  often than SOUND_COOLDOWN_MS apart), play one's sound. */
     startSlideTimer(entry) {
-        if (entry.frames.length <= 1) return;
+        if (entry.frames.length <= 1 || ShowStage.reduced()) return;
         this.slideTimer = this.time.addEvent({
             delay: CAROUSEL.SLIDE_MS,
             loop: true,
@@ -792,13 +764,13 @@ class CategoryScene extends Phaser.Scene {
     showFrame(panel, immediate, dir) {
         dir = dir || 1;
         const b = this._card;
-        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        const cx = b.x + b.w / 2, cy = b.y + (b.h-76) / 2;
         const old = this.frameObj;
         const next = this.makeFrameObject(panel, cx, cy, b);
         this.frameContainer.add(next);
         this.frameObj = next;
 
-        if (immediate) {
+        if (immediate || ShowStage.reduced()) {
             if (old) old.destroy();
             next.x = cx;
             return;
@@ -839,9 +811,9 @@ class CategoryScene extends Phaser.Scene {
     drawCardShell() {
         const b = this._card;
         this.card.clear();
-        this.card.fillStyle(THEME.HUB, 0.95);
+        this.card.fillStyle(ShowStage.view.contrast ? 0x000000 : 0x253571, 1);
         this.card.fillRoundedRect(b.x, b.y, b.w, b.h, 20);
-        this.card.lineStyle(3, THEME.RIM, 0.85);
+        this.card.lineStyle(this.index===-1?2:7, this.index===-1?0xffffff:THEME.RIM, 1);
         this.card.strokeRoundedRect(b.x, b.y, b.w, b.h, 20);
     }
 
@@ -896,8 +868,7 @@ class CategoryScene extends Phaser.Scene {
 // WheelScene — the game.
 //
 // State machine: 'loading' -> 'idle' -> 'spinning' -> 'revealed' -> 'idle'
-// A press in 'revealed' both dismisses the reveal and starts the next spin, so
-// one switch press equals one full cycle.
+// A press in 'revealed' dismisses the result. A separate press chooses Spin.
 // ═══════════════════════════════════════════════════════════════════════════════
 class WheelScene extends Phaser.Scene {
     constructor() { super({ key: 'WheelScene' }); }
@@ -929,17 +900,21 @@ class WheelScene extends Phaser.Scene {
 
         this.panels = ShownSoundPacks.panelsForPlay(this.category);
 
-        paintBackdrop(this, this.category.name, this.category.packTitle);
+        paintBackdrop(this, this.category.name, this.category.packTitle==='Demo'?'Show n Sound':this.category.packTitle);
         this.cameras.main.setBackgroundColor(THEME.BG);
 
         // Shares the button row's slot: shown only while the buttons are hidden
         // (loading, and during a reveal), so the two never collide.
-        this.hint = this.add.text(W / 2, BUTTONS.Y, 'Loading pictures…', {
+        this.hint = this.add.text(W / 2, ShowView.controlY, 'Loading pictures…', {
             fontSize: '22px', fontFamily: 'Arial', fontStyle: 'bold', color: '#c9c2e8'
         }).setOrigin(0.5).setDepth(30);
 
-        paintGlow(this, WHEEL.CX, WHEEL.CY, WHEEL.R);
 
+
+        this.spinPrompt = this.add.text(W/2,0,'Tap the wheel or choose Spin',{
+            fontFamily: FONT_FUN, fontSize:'26px',fontStyle:'bold',color:'#fff3bd',
+            stroke:'#241448',strokeThickness:4
+        }).setOrigin(.5).setDepth(10).setVisible(false);
         this.reveal = new Reveal(this);
         this.party = new Party(this);
         this.buildButtons();
@@ -960,8 +935,11 @@ class WheelScene extends Phaser.Scene {
         //                   it again" — if a panel has more than one sound,
         //                   spinning back onto it is how you hear a different
         //                   one, not replaying the same clip on tap.
-        this.input.on('pointerdown', (p) => {
-            if (this.paused || this.state_ === 'spinning' || this.state_ === 'loading') return;
+        this.input.on('pointerdown', (p, targets) => {
+            // A pointer that selected a button must not act on the scene it opened.
+            if (targets?.length) return;
+            if (this.paused || this.state_ === 'loading') return;
+            if (this.state_ === 'spinning') { this.wheel?.requestEarlyStop(); return; }
 
             if (this.state_ === 'revealed') { this.dismissReveal(); return; }
 
@@ -1001,19 +979,38 @@ class WheelScene extends Phaser.Scene {
             });
             this.state_ = 'idle';
             this.setHint('');
-            this.setButtonsVisible(true);
-            this.audio.speak(`${this.category.name}. Choose Spin.`, true);
+            if(this.paused) this._buttonsWereVisible=true;
+            else {
+                this.setButtonsVisible(true);
+                this.audio.speak(`${this.category.name}. Choose Spin.`, true);
+            }
         });
     }
 
     /** @param {string} text @param {string} [size] px, for longer messages */
     setHint(text, size) {
         if (!this.hint) return;
-        this.hint.setFontSize(size || '22px');
+        this.hint.setFontSize(ShowView.tall?'25px':size || '22px');
+        this.hint.setWordWrapWidth(ShowView.width-64).setAlign('center');
         this.hint.setText(text);
     }
 
     // ─── The scannable button row ────────────────────────────────────────────
+
+    reflow() {
+        paintBackdrop(this, this.category.name, this.category.packTitle==='Demo'?'Show n Sound':this.category.packTitle);
+        const index=this.buttons.index, active=this.buttons.active;
+        this.buttons.destroy();
+        this.buildButtons();
+        this.setButtonsVisible(active);
+        if (index>=0 && active) {
+            this.buttons.index=index;
+            this.buttons._draw();
+        }
+        this.hint.setY(ShowView.controlY);
+        this.setHint(this.hint.text, this.state_==='revealed'?'18px':'22px');
+        if (this.paused) this.refreshPause();
+    }
 
     buildButtons() {
         this.buttons = new FunScanList(this, {
@@ -1045,6 +1042,8 @@ class WheelScene extends Phaser.Scene {
      */
     setButtonsVisible(v) {
         if (!this.buttons) return;
+        this.spinPrompt.setY((ShowView.top + HEADER_H + WHEEL.CY - WHEEL.R - 50)/2)
+            .setVisible(ShowView.tall && v);
         this.buttons.active = v;
         this.buttons.gfx.setVisible(v);
         this.buttons.labels.forEach(l => l.setVisible(v));
@@ -1109,7 +1108,7 @@ class WheelScene extends Phaser.Scene {
     doSpin() {
         if (!this.wheel || this.state_ !== 'idle') return;
         this.state_ = 'spinning';
-        this.setHint('Press your switch or Enter to stop the wheel');
+        this.setHint(ShowStage.reduced()?'Choosing a picture…':'Tap or press Enter to stop the wheel');
         this.setButtonsVisible(false);
         this.audio.stopSpeech();
 
@@ -1122,14 +1121,12 @@ class WheelScene extends Phaser.Scene {
             // Confetti fires from where the wheel actually stopped, so the
             // celebration reads as coming out of the winning wedge.
             const at = this.wheel.panelWorldPoint(index);
-            this.party.burst(at.x, at.y, 34);
+            if (!ShowStage.reduced() && !ShowStage.view.contrast) this.party.burst(at.x, at.y, 20);
 
             this.reveal.show(this.wheel, index, panel, () => {
-                this.audio.playPanel(panel);
-                // Second, bigger burst once the card has fully popped in.
-                this.party.burst(W / 2, REVEAL.CARD_Y - 40, 60);
+                if (!this.paused) this.audio.playPanel(panel);
             });
-            this.setHint('Tap anywhere, press Enter, or your switch to spin again', '18px');
+            this.setHint('Tap, press Enter or use your switch to return to the wheel', '18px');
         });
 
         if (!started) { this.state_ = 'idle'; this.setButtonsVisible(true); }
@@ -1153,8 +1150,8 @@ class WheelScene extends Phaser.Scene {
         this.setButtonsVisible(false);
 
         this.pauseDim = this.add.graphics().setDepth(50);
-        this.pauseDim.fillStyle(0x000000, 0.72);
-        this.pauseDim.fillRect(0, 0, W, H);
+        this.pauseDim.fillStyle(0x070619, 0.97);
+        this.pauseDim.fillRect(0, -300, W, H+600);
 
         this.pauseList = new FunScanList(this, Object.assign({
             x: W / 2, y: H / 2,
@@ -1223,6 +1220,7 @@ class WheelScene extends Phaser.Scene {
         // Settings screen and this page can never drift apart.
         const handled = applySetting(opt.value, this.audio);
         if (handled === 'refresh') {
+            ShowStage.background(this);
             this.refreshPause();
             return;
         }
@@ -1234,7 +1232,7 @@ class WheelScene extends Phaser.Scene {
         if (handled === 'editor') {
             this.pauseMode = 'editorWarn';
             this.refreshPause(true);
-            this.audio.speak('The editor needs a mouse and keyboard.', true);
+            this.audio.speak('The editor needs a mouse and keyboard. Switch scanning will stop. Cancel or continue.', true);
             return;
         }
 

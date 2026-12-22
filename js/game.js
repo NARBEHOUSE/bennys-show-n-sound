@@ -39,9 +39,9 @@ function computeSupersample() {
 /**
  * Put a scene's camera into world space.
  *
- * The game canvas is W*SS x H*SS; zooming the camera by SS and centring it on
- * the world midpoint makes the visible region exactly W x H, so every layout
- * constant stays in 1000x600 units.
+ * The canvas is the current viewport times SS. Centering the camera on the
+ * original world midpoint keeps the same wheel and pointer coordinates when
+ * a tall viewport extends the scene in both directions.
  */
 function setupCamera(scene) {
     const ss = window.__GAME_ZOOM || 1;
@@ -53,6 +53,7 @@ function setupCamera(scene) {
 
 window.addEventListener('load', () => {
     const SS = computeSupersample();
+    ShowView.measure();
     window.__GAME_ZOOM = SS;
 
     // Phaser text rasterises at 1x and is then scaled by the camera, so it must
@@ -67,8 +68,8 @@ window.addEventListener('load', () => {
 
     const config = {
         type: Phaser.AUTO,
-        width: W * SS,
-        height: H * SS,
+        width: ShowView.width * SS,
+        height: ShowView.height * SS,
         parent: 'game',
         backgroundColor: THEME.BG,
         render: {
@@ -94,5 +95,22 @@ window.addEventListener('load', () => {
         scene: [BootScene, TitleScene, SettingsScene, CategoryScene, WheelScene]
     };
 
-    window.__shownSoundGame = new Phaser.Game(config);
+    const game = window.__shownSoundGame = new Phaser.Game(config);
+    let resizeTimer;
+    addEventListener('resize',()=>{
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(()=>{
+            if (!game.isBooted || !ShowView.measure()) return;
+            game.scale.setGameSize(ShowView.width * SS, ShowView.height * SS);
+            for (const scene of game.scene.getScenes(true)) {
+                setupCamera(scene);
+                // Keep a live wheel, reveal and paused game intact during rotation.
+                if (scene.sys.settings.key==='WheelScene') scene.reflow();
+                else if (scene.sys.settings.key!=='BootScene') {
+                    const index=scene.list?.index ?? scene.index ?? -1;
+                    scene.scene.restart({restoreIndex:index});
+                }
+            }
+        },100);
+    });
 });

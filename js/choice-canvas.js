@@ -40,7 +40,21 @@
     };
     p.destroy=function(){const b=this._choice;if(b){b.adapter.sync(null);lists.delete(this);this.scene.__pendingChoice=b;queueMicrotask(()=>{if(this.scene.__pendingChoice===b){this.scene.__pendingChoice=null;b.adapter.dispose();}});}raw.destroy.call(this);};
   }
-  function position(b){const host=b.host,canvas=b.owner.scene.game.canvas,rect=canvas.getBoundingClientRect(),scaleX=rect.width/canvas.width,scaleY=rect.height/canvas.height;const bounds=(b.owner.zones||[]).map(z=>z.getBounds()).map(r=>({left:rect.left+r.x*scaleX,top:rect.top+r.y*scaleY,right:rect.left+r.right*scaleX,bottom:rect.top+r.bottom*scaleY}));const w=host.offsetWidth,h=host.offsetHeight;const spots=[[innerWidth-w-8,8],[8,8],[innerWidth-w-8,innerHeight-h-8],[8,innerHeight-h-8]];const spot=spots.find(([x,y])=>!bounds.some(r=>x<r.right&&x+w>r.left&&y<r.bottom&&y+h>r.top))||spots[0];host.style.right='auto';host.style.left=Math.max(0,spot[0])+'px';host.style.top=Math.max(0,spot[1])+'px';}
+  function position(b) {
+    const {host,owner}=b;
+    const canvas=owner.scene.game.canvas, rect=canvas.getBoundingClientRect();
+    const sx=rect.width/ShowView.width, sy=rect.height/ShowView.height;
+    const bounds=owner.zones.map(z=>z.getBounds()).map(r=>({
+      left:rect.left+(r.x-ShowView.left)*sx,top:rect.top+(r.y-ShowView.top)*sy,
+      right:rect.left+(r.right-ShowView.left)*sx,bottom:rect.top+(r.bottom-ShowView.top)*sy
+    }));
+    const w=host.offsetWidth,h=host.offsetHeight;
+    const spots=[[innerWidth-w-8,8],[8,8],[innerWidth-w-8,innerHeight-h-8],[8,innerHeight-h-8]];
+    const spot=spots.find(([x,y])=>!bounds.some(r=>x<r.right&&x+w>r.left&&y<r.bottom&&y+h>r.top))||spots[0];
+    host.style.right='auto';
+    host.style.left=Math.max(0,spot[0])+'px';
+    host.style.top=Math.max(0,spot[1])+'px';
+  }
   [typeof ScanList==='undefined'?null:ScanList,typeof PitchZoneGrid==='undefined'?null:PitchZoneGrid,typeof BaseTargetSelector==='undefined'?null:BaseTargetSelector].filter(Boolean).forEach(decorate);
   const input=ScanInput.prototype,down=input._down,up=input._up,clear=input._clearSpaceState,destroy=input.destroy;
   function bindChoiceInput(target){

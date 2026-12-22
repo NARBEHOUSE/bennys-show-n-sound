@@ -10,7 +10,7 @@
 //     "title": "Cow", "altTitle": "", "ttsText": "" }
 //
 // Anything ShownSound-specific lives under a sibling "shownsound" key, which
-// Matchy Match ignores. See TECHNICAL_PLAN.md section 4.
+// Matchy Match ignores.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 window.ShownSoundPacks = (function () {
@@ -25,24 +25,11 @@ window.ShownSoundPacks = (function () {
     // Assets live at packs/<packname>/<categoryfolder>/<filename>.
     // ─────────────────────────────────────────────────────────────────────────
 
-    // Category name -> folder name. The special mappings are Ben's existing
-    // pack folders; without them the adult_cartoons pack does not resolve.
-    const FOLDER_MAPPINGS = {
-        'The Simpsons': 'simpsons',
-        'Aqua Teen Hunger Force': 'athf',
-        'Family Guy': 'familyguy',
-        'South Park': 'southpark',
-        'Futurama': 'futurama',
-        'Jen Hamilton': 'jenhamilton'
-    };
-
     function categoryToFolderName(catName) {
         if (!catName || catName === 'Unassigned') return '';
-        if (FOLDER_MAPPINGS[catName]) return FOLDER_MAPPINGS[catName];
         return catName.toLowerCase().replace(/[^a-z0-9]/g, '');
     }
 
-    // 'packs/adult_cartoons/adult_cartoons.json' -> 'packs/adult_cartoons/'
     // 'packs/animals.json' (legacy, flat) -> 'packs/'
     function packBasePath(filename) {
         if (!filename) return 'packs/';
@@ -50,7 +37,6 @@ window.ShownSoundPacks = (function () {
         return parts.length >= 3 ? parts.slice(0, -1).join('/') + '/' : 'packs/';
     }
 
-    // 'packs/adult_cartoons/adult_cartoons.json' -> 'Adult Cartoons'
     function packTitle(filename) {
         if (!filename) return 'Pack';
         const base = filename.split('/').pop().replace(/\.json$/i, '');
@@ -94,7 +80,7 @@ window.ShownSoundPacks = (function () {
         } catch (e) { /* fall through to network */ }
 
         try {
-            const res = await fetch(filename);
+            const res = await fetch(filename+'?v=2026.12.22.1');
             if (!res.ok) throw new Error('HTTP ' + res.status);
             return await res.json();
         } catch (e) {
@@ -143,7 +129,7 @@ window.ShownSoundPacks = (function () {
 
         // 1. Disk manifest
         try {
-            const res = await fetch('assetManifest.json');
+            const res = await fetch('assetManifest.json?v=2026.12.22.1');
             if (res.ok) {
                 const data = await res.json();
                 if (data && Array.isArray(data.packs)) packFiles = data.packs.slice();
@@ -209,6 +195,10 @@ window.ShownSoundPacks = (function () {
      * Categories larger than PANEL_MAX are randomly sampled, so a big category
      * stays legible and varies between plays instead of being unplayable.
      */
+    function playCount(category) {
+        return Math.min(category.panels.length, PANEL_MAX);
+    }
+
     function panelsForPlay(category) {
         const all = category.panels;
         if (all.length <= PANEL_MAX) return all.slice();
@@ -221,6 +211,7 @@ window.ShownSoundPacks = (function () {
         getPackFiles: () => packFiles.slice(),
         getErrors: () => loadErrors.slice(),
         panelsForPlay,
+        playCount,
         resolvePalette,
         // Exported for the editor, which must resolve paths identically.
         categoryToFolderName,

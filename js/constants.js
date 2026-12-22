@@ -155,7 +155,7 @@ const PARTY = [0xff4d6d, 0xffd166, 0x06d6a0, 0x4cc9f0, 0xb388ff, 0xff8fab, 0xfff
 
 // Rounded, friendly type. Falls back through the widest-installed rounded faces
 // before landing on Verdana, which is still soft-edged and very legible.
-const FONT_FUN = '"Arial Rounded MT Bold","Nunito","Comic Sans MS",Verdana,Arial,sans-serif';
+const FONT_FUN = '"Atkinson Hyperlegible",Arial,sans-serif';
 
 // ─── localStorage keys ────────────────────────────────────────────────────────
 // Panel art mode ('fit' vs 'fill') USED to live here as a global player
@@ -220,3 +220,44 @@ function shuffled(arr) {
     }
     return a;
 }
+
+// Keep game objects in a single coordinate system. A tall screen shows more
+// above and below the wheel instead of shrinking the whole landscape stage.
+// The small set of camera sizes avoids allocating new textures for every
+// pixel of a browser toolbar change.
+const ShowView = {
+    measure() {
+        const aspect = innerWidth / Math.max(1,innerHeight);
+        const [width,height] = aspect < .51 ? [500,1080] :
+            aspect < .60 ? [500,900] : aspect < .73 ? [540,820] :
+            aspect < .89 ? [660,810] : aspect < 1.18 ? [810,800] : [W,H];
+        if (width===this.width && height===this.height) return false;
+        this.width = width;
+        this.height = height;
+        this.tall = height>H;
+        this.left = (W-width)/2;
+        this.top = (H-height)/2;
+        this.bottom = this.top + height;
+        this.cover = this.tall
+            ? {x:W/2, y:this.top + (height-194)/2, radius:Math.min(186,(height-568)/2)}
+            : {x:718, y:302, radius:WHEEL.R};
+        this.controlY = this.tall ? this.bottom-104 : BUTTONS.Y;
+        return true;
+    },
+    list(scene,cfg) {
+        if (!this.tall) return {};
+        const center = W/2;
+        const base = { columns:1, x:center, y:H/2, itemW:Math.min(this.width-58,528), itemH:82, gap:16, fontSize:'30px' };
+        if (scene.sys.settings.key==='TitleScene') return {...base,y:this.bottom-206};
+        if (cfg.options.some(option=>option.value==='autoscan')) {
+            return {...base,y:H/2+42, columns:2, itemW:Math.min(320, (this.width-50)/2),
+                itemH:Math.min(115,Math.floor((this.height-212)/6)),gap:13,fontSize:'24px'};
+        }
+        if (cfg.options[0].value==='spin') {
+            return {...base,columns:2, itemW:Math.min(265,(this.width-65)/2), itemH:88, gap:18, y:this.controlY};
+        }
+        if (scene.sys.settings.key==='SettingsScene') return {...base,y:H/2+90};
+        return base;
+    }
+};
+ShowView.measure();

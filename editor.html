@@ -215,11 +215,12 @@
         <span class="close-modal" onclick="closeModal('selector-modal')">&times;</span>
         <h2 id="selector-title">Choose a source</h2>
         <div class="row" style="margin-bottom:12px;">
-            <button class="btn btn-primary" id="btn-emoji" onclick="openEmojiPicker()">😀 Pick an Emoji</button>
+            <button class="btn btn-primary" id="btn-local-art" onclick="browseLocalArt()">Game Pictures</button>
             <button class="btn" id="btn-import-local" onclick="triggerLocalImport()">📁 Upload File</button>
-            <button class="btn" id="btn-search-symbols" onclick="openSymbolSearch()">🔣 Open Symbols</button>
-            <button class="btn" id="btn-search-sounds" onclick="openSoundSearch()">🔊 Freesound</button>
             <button class="btn" id="btn-record" onclick="openRecorder()">🎤 Record</button>
+            <button class="btn" id="btn-emoji" onclick="openEmojiPicker()">😀 Pick an Emoji</button>
+            <button class="btn" id="btn-search-symbols" onclick="openSymbolSearch()">Open Symbols (online)</button>
+            <button class="btn" id="btn-search-sounds" onclick="openSoundSearch()">Freesound (online)</button>
             <button class="btn" id="btn-ai-art" onclick="openAiArt()">✨ AI Art</button>
             <input type="file" id="local-import-input" multiple style="display:none;" onchange="handleLocalImport(this)">
         </div>
@@ -401,17 +402,29 @@
 <div id="toast"></div>
 
 <!-- Geometry + palettes are shared with the game so the preview cannot drift -->
-<script src="js/constants.js"></script>
-<script src="js/wheel.js"></script>
-<script src="js/packs.js"></script>
-<script src="editor-ai.js"></script>
-<script src="editor-emoji.js"></script>
-<script src="editor-frame.js"></script>
-<script src="editor-photo.js"></script>
-<script src="editor.js"></script>
+<script src="js/constants.js?v=2026.12.22.1"></script>
+<script src="js/wheel.js?v=2026.12.22.1"></script>
+<script src="js/packs.js?v=2026.12.22.1"></script>
+<script src="editor-ai.js?v=2026.12.22.1"></script>
+<script src="editor-emoji.js?v=2026.12.22.1"></script>
+<script src="editor-frame.js?v=2026.12.22.1"></script>
+<script src="editor-photo.js?v=2026.12.22.1"></script>
+<script src="editor.js?v=2026.12.22.1"></script>
 <script src="/bennyshub/shared/tutorial-modal.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        // On this offline editor page, keep the newsletter optional. The
+        // shared tutorial normally fetches its external script on first load.
+        const loadNewsletter = BennyTutorial.loadEmailScript.bind(BennyTutorial);
+        BennyTutorial.loadEmailScript = () => {
+            const host = document.getElementById('a567a843-7bc0-405f-ba40-df503d479211');
+            if (!host) return;
+            const button = document.createElement('button');
+            button.className = 'btn';
+            button.textContent = 'Load subscription form (online)';
+            button.onclick = () => { button.remove(); loadNewsletter(); };
+            host.append(button);
+        };
         BennyTutorial.init({
             title: "Benny's Show n Sound Editor",
             // No video yet -- Ben will record a Show n Sound-specific one
