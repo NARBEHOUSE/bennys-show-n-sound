@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show n Sound Editor • Make Your First Wheel</title>
+<style>
+    * { box-sizing: border-box }
+    body {
+        margin: 0; min-height: 100vh; display: grid; place-items: center;
+        color: #fff8d7; font-family: Arial, sans-serif; text-align: center;
+        background: repeating-conic-gradient(from -8deg at 50% 56%, #ffffff08 0deg 12deg, transparent 12deg 24deg),
+                    radial-gradient(ellipse at center, #483889, #17173f);
+    }
+    main { width: 100%; padding: 3vmin 0; }
+    h1 { margin: 0; font: 900 min(7vw, 12vh)/1.03 "Arial Black", Arial, sans-serif; letter-spacing: -.04em; text-shadow: 0 .6vmin #251139 }
+    h1 span { color: #ffda59; display: block }
+    .controls { display: flex; justify-content: center; align-items: center; gap: 3vw; margin: 1.6vmin 0 2.5vmin }
+    img { width: min(24vw,42vh); height: auto }
+    a { color: inherit; font-weight: bold; text-underline-offset: .2em }
+    #play-tutorial {
+        display: inline-flex; align-items: center; gap: .55em; padding: .68em 1.1em;
+        background: #7df1e1; color: #131536; border: .1em solid #ddfffa;
+        box-shadow: 0 .23em #286776; border-radius: 2em; font-size: min(3.9vw,7vh);
+        min-height: 40px; text-decoration: none; white-space: nowrap;
+    }
+    #play-tutorial::before { content: ""; border: .38em solid transparent; border-left: .61em solid; border-right: 0 }
+    #play-tutorial:hover { background: #ffda59 }
+    a:focus-visible { outline: .16em solid #ffdc65; outline-offset: .3em }
+    footer { color: white; font-size: clamp(12px,2.5vw,22px); line-height: 1.35 }
+    #offline-note { padding: 0 6vw; margin: 0; font-weight: bold }
+</style>
+</head>
+<body>
+<main>
+    <h1>Make Your <span>First Wheel</span></h1>
+    <div class="controls">
+        <img src="packs/demo/farmanimals/cow.svg" alt="">
+        <a id="play-tutorial" href="https://www.youtube.com/embed/RgwsERF_LEM?autoplay=1&amp;rel=0" target="_self">Play tutorial</a>
+        <img src="packs/demo/farmanimals/duck.svg" alt="">
+    </div>
+    <footer>
+        <a id="watch-on-youtube" href="https://youtu.be/RgwsERF_LEM" target="_blank" rel="noopener">Watch on YouTube (1:42)</a>
+        <p id="offline-note" hidden>Connect to the internet to watch. You can still make a wheel offline.</p>
+    </footer>
+</main>
+<script>
+    function updateConnection() {
+        const offline = !navigator.onLine;
+        document.getElementById('offline-note').hidden = !offline;
+        document.getElementById('watch-on-youtube').hidden = offline;
+        document.getElementById('play-tutorial').style.display = offline ? 'none' : '';
+    }
+    window.addEventListener('offline', updateConnection);
+    window.addEventListener('online', updateConnection);
+    updateConnection();
+    // Let the editor initiate playback from this gesture. Navigating the
+    // preview itself can make the player wait for a second click.
+    document.getElementById('play-tutorial').addEventListener('click', event => {
+        const frame = window.frameElement;
+        if (frame?.id !== 'benny-tutorial-iframe') return;
+        event.preventDefault();
+        frame.src = event.currentTarget.href;
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && window.frameElement?.id === 'benny-tutorial-iframe') {
+            window.parent.BennyTutorial.hide();
+        }
+    });
+</script>
+</body>
+</html>

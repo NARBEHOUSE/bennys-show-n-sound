@@ -10,7 +10,7 @@
     * { box-sizing: border-box; }
     body { font-family: Arial, sans-serif; display: flex; height: 100vh; margin: 0; overflow: hidden; background: #f7f6fb; }
 
-    #sidebar { width: 270px; background: #f0eef6; padding: 16px; border-right: 1px solid #ccc; display: flex; flex-direction: column; flex-shrink: 0; }
+    #sidebar { width: 270px; background: #f0eef6; padding: 16px; border-right: 1px solid #ccc; display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; overflow-y: auto; }
     #main { flex-grow: 1; padding: 18px; overflow-y: auto; position: relative; }
 
     h2 { font-size: 16px; margin: 14px 0 6px; }
@@ -427,10 +427,8 @@
         };
         BennyTutorial.init({
             title: "Benny's Show n Sound Editor",
-            // No video yet -- Ben will record a Show n Sound-specific one
-            // later; the tutorial-modal.js placeholder covers this until
-            // then, no other change needed once the real link exists.
-            videoUrl: '',
+            // Keep first launch offline. The preview loads YouTube only on Play.
+            videoUrl: 'tutorial.html',
             localStorageKey: 'bennyHubSeenTutorial_showNSound'
         });
     });
