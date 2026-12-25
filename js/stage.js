@@ -170,7 +170,7 @@ const ShowStage = (() => {
             title('Show n',255,117,86,'#fff5d9',5);
             title('Sound',255,189,93,'#ffd15b',5);
         }
-        scene.add.text(tall?W/2:255,tall?bottom-32:548,'Space to scan   ·   Enter to select',{
+        scene.add.text(tall?W/2:255,tall?bottom-32:548,wheelHint(),{
             fontFamily:FONT_FUN,fontSize:'18px',color:'#fff8e2',fontStyle:'bold'
         }).setOrigin(.5);
         // Only use local bundled art for this display. Custom packs and web

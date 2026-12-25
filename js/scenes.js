@@ -3,14 +3,17 @@
 //   Boot -> Title -> CategorySelect -> Wheel
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const HELP_TEXT =
-    "Show n Sound. First pick a category. Under the wheel there are two " +
-    "buttons: Spin and Pause. Press your switch to move between them and " +
-    "press Enter to choose one. Pause opens the menu, where you can start a " +
-    "new game or go back to the main menu. Choose Spin to spin the wheel — you " +
-    "can press Enter or your switch again at any time to stop it right where " +
-    "it is. When it stops, the picture grows big in the middle and you hear " +
-    "its sound. Press Enter or your switch to go back to the wheel and spin again.";
+function wheelHint() {
+    const {scan, select, auto} = window.NarbeSwitchInput.hints();
+    return (auto ? 'Auto Scan' : scan + ' to scan') + ' · ' + select + ' to choose';
+}
+function wheelHelp() {
+    const select = window.NarbeSwitchInput.label('select');
+    return 'Show n Sound. First pick a category. Under the wheel there are two buttons, Spin and Pause. ' +
+        window.NarbeSwitchInput.menuHint() + ' Pause opens the menu, where you can start a new game or return to the main menu. ' +
+        'Choose Spin. Press ' + select + ' again to stop the wheel. The picture grows and you hear its sound. ' +
+        'Press ' + select + ' to return to the wheel.';
+}
 
 /**
  * Leave the game and hand control back to the hub.
@@ -34,9 +37,35 @@ function openShowNSoundEditor() {
 // Shown before leaving the switch-accessible game for a mouse-driven tool.
 const EDITOR_WARN = [
     { label: 'Cancel', value: 'editor-cancel' },
-    { label: 'Continue (mouse needed)', value: 'editor-go',
-      speakText: 'Continue. The editor needs a mouse and keyboard.' }
+    { label: 'Open Wheel Editor', value: 'editor-go' }
 ];
+const wheelWarning = 'The Wheel Editor opens in a new window and needs a mouse and keyboard. Switch scanning stops there. You may need help to return to the game.';
+
+function drawWheelWarning(scene, list, cancel) {
+    // Anchor the warning to the real button positions in both orientations.
+    const message = scene.add.text(W/2, list.startY - 24, wheelWarning, {
+        fontSize:'22px', fontFamily:FONT_FUN, color:'#ffffff', align:'center',
+        wordWrap:{width:Math.min(760, ShowView.width-44)}, lineSpacing:4,
+        stroke:'#2b1a60', strokeThickness:4
+    }).setOrigin(.5,1).setDepth(53);
+    const back = e => {
+        if (!['Escape','BrowserBack','Backspace'].includes(e.code)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat) cancel();
+    };
+    function clear() {
+        window.removeEventListener('keydown', back, true);
+        scene.events.off('shutdown', clear);
+        scene.clearEditorWarning = null;
+        message.destroy();
+    }
+    scene.clearEditorWarning = clear;
+    scene.events.once('shutdown', clear);
+    window.addEventListener('keydown', back, true);
+    const ticket = window.NarbeVoiceManager ? NarbeVoiceManager.speak(wheelWarning,{force:true}) :
+        scene.audio.speak(wheelWarning, true);
+    window.NarbeChoiceScanAdapter?.holdForSpeech(ticket, wheelWarning);
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Settings
@@ -74,7 +103,7 @@ function settingsOptions(audio) {
  * Apply a settings choice.
  * @returns {'refresh'|'back'|null} what the caller should do next
  */
-function applySetting(value, audio) {
+function applySetting(value, audio, list) {
     const sm = window.NarbeScanManager;
     const vm = window.NarbeVoiceManager;
     switch (value) {
@@ -82,7 +111,7 @@ function applySetting(value, audio) {
         case 'contrast':
             ShowStage.cycle(value); return 'refresh';
         case 'autoscan':
-            if (sm) sm.updateSettings({ autoScan: !sm.getSettings().autoScan });
+            if (sm?.toggleAutoScan({list, index:list.index})) return null;
             return 'refresh';
         case 'speed':
             if (sm) sm.cycleScanSpeed();
@@ -95,7 +124,7 @@ function applySetting(value, audio) {
                 vm.updateSettings({ ttsEnabled: vm.getSettings().ttsEnabled === false });
             }
             return 'refresh';
-        case 'help':       audio.speak(HELP_TEXT, true); return null;
+        case 'help':       audio.speak(wheelHelp(), true); return null;
         // The caller owns the confirm dialog, because each surface shows it
         // differently (own scene vs a page of the pause menu).
         case 'editor':     return 'editor';
@@ -436,7 +465,7 @@ class SettingsScene extends Phaser.Scene {
     create(data = {}) {
         setupCamera(this);
         this.audio = window.__ssAudio;
-        paintBackdrop(this, 'Settings', 'Press your switch to move, Enter to change');
+        paintBackdrop(this, 'Settings', wheelHint());
         this.build();
 
         if (data.restoreIndex >= 0) {
@@ -462,7 +491,7 @@ class SettingsScene extends Phaser.Scene {
             fontFamily: FONT_FUN,
             options: settingsOptions(this.audio),
             onSelect: (opt) => {
-                const r = applySetting(opt.value, this.audio);
+                const r = applySetting(opt.value, this.audio, this.list);
                 if (r === 'back') { this.scene.start('TitleScene'); return; }
                 if (r === 'editor') { this.showEditorWarning(); return; }
                 if (r === 'refresh') this.build(true);
@@ -474,14 +503,12 @@ class SettingsScene extends Phaser.Scene {
 
     /** Two-option confirm before handing over to a mouse-driven tool. */
     showEditorWarning() {
+        const restoreIndex = this.list.index;
+        const back = () => {
+            this.clearEditorWarning?.();
+            this.scene.restart({restoreIndex});
+        };
         this.list.destroy();
-        this.warnTxt = this.add.text(W / 2, ShowView.tall?H/2-90:240,
-            'The editor needs a mouse and keyboard.\nIt opens in its own window.', {
-                fontSize: '20px', fontFamily: FONT_FUN, color: '#ffd6e7',
-                align: 'center', lineSpacing: 4,
-                stroke: '#2b1a60', strokeThickness: 5
-            }).setOrigin(0.5).setDepth(41);
-
         this.list = new FunScanList(this, {
             x: W / 2, y: 380, itemW: 430, itemH: 58, gap: 14,
             fontSize: '24px', fontFamily: FONT_FUN,
@@ -489,12 +516,10 @@ class SettingsScene extends Phaser.Scene {
             options: EDITOR_WARN,
             onSelect: (o) => {
                 if (o.value === 'editor-go') openShowNSoundEditor();
-                // Restart rather than rebuild: clears the warning text and the
-                // confirm list in one step.
-                this.scene.restart();
+                back();
             }
         });
-        this.audio.speak('The editor needs a mouse and keyboard. Switch scanning will stop. Cancel or continue.', true);
+        drawWheelWarning(this, this.list, back);
     }
 }
 
@@ -523,7 +548,7 @@ class CategoryScene extends Phaser.Scene {
         this.audio = window.__ssAudio;
         const cats = ShownSoundPacks.getCategories();
 
-        paintBackdrop(this, 'Pick a Category', 'Press your switch to move, Enter to choose');
+        paintBackdrop(this, 'Pick a Category', wheelHint());
 
         this.choice = null;
         this.entries = cats.map((c, i) => ({
@@ -597,7 +622,7 @@ class CategoryScene extends Phaser.Scene {
             });
 
         this.add.text(W / 2, tall?bottom-45:H-22,
-            tall?'Use the arrows to browse\nSpace to scan   ·   Enter to choose':'Tap Space = next   ·   hold Space = back   ·   Enter = choose', {
+            (tall ? 'Use the arrows to browse\n' : '') + wheelHint(), {
                 fontSize: tall?'20px':'15px', fontFamily: FONT_FUN, color: '#cfc3ff',align:'center'
             }).setOrigin(0.5).setDepth(4);
 
@@ -927,6 +952,12 @@ class WheelScene extends Phaser.Scene {
             escape:   () => this.togglePause()
         });
 
+        const releaseAction = window.NarbeSwitchInput?.registerLiveAction?.(
+            () => !this.paused && ['spinning', 'revealed'].includes(this.state_) ? this.state_ : null,
+            code => code === 'Space' ? this.onForward() : this.onSelect()
+        );
+        if (releaseAction) this.events.once('shutdown', releaseAction);
+
         // ── Mouse / touch ────────────────────────────────────────────────────
         // Everything reachable by switch is also reachable by tapping:
         //   on the wheel  — tap the wheel = Spin (the row handles its own taps)
@@ -1108,7 +1139,7 @@ class WheelScene extends Phaser.Scene {
     doSpin() {
         if (!this.wheel || this.state_ !== 'idle') return;
         this.state_ = 'spinning';
-        this.setHint(ShowStage.reduced()?'Choosing a picture…':'Tap or press Enter to stop the wheel');
+        this.setHint(ShowStage.reduced()?'Choosing a picture…':'Tap or press ' + window.NarbeSwitchInput.label('select') + ' to stop the wheel');
         this.setButtonsVisible(false);
         this.audio.stopSpeech();
 
@@ -1126,7 +1157,7 @@ class WheelScene extends Phaser.Scene {
             this.reveal.show(this.wheel, index, panel, () => {
                 if (!this.paused) this.audio.playPanel(panel);
             });
-            this.setHint('Tap, press Enter or use your switch to return to the wheel', '18px');
+            this.setHint('Tap or press ' + window.NarbeSwitchInput.label('select') + ' to return to the wheel', '18px');
         });
 
         if (!started) { this.state_ = 'idle'; this.setButtonsVisible(true); }
@@ -1189,7 +1220,7 @@ class WheelScene extends Phaser.Scene {
             return Object.assign({ title: 'Settings' }, SETTINGS_LAYOUT);
         }
         if (this.pauseMode === 'editorWarn') {
-            return { title: 'Open Editor', columns: 1, itemW: 430, itemH: 52,
+            return { y:H/2+80, columns: 1, itemW: 430, itemH: 52,
                      gap: 12, fontSize: '21px' };
         }
         return { title: 'Menu', columns: 2, itemW: 320, itemH: 52,
@@ -1198,6 +1229,7 @@ class WheelScene extends Phaser.Scene {
 
     /** Rebuild in place so a toggled label updates without closing the menu. */
     refreshPause(resetIndex) {
+        this.clearEditorWarning?.();
         const idx = resetIndex ? -1 : (this.pauseList ? this.pauseList.index : -1);
         if (this.pauseList) this.pauseList.destroy();
         this.pauseList = new FunScanList(this, Object.assign({
@@ -1213,12 +1245,15 @@ class WheelScene extends Phaser.Scene {
         this.pauseList.gfx.setDepth(51);
         this.pauseList.labels.forEach(l => l.setDepth(52));
         if (this.pauseList.titleTxt) this.pauseList.titleTxt.setDepth(52);
+        if (this.pauseMode === 'editorWarn') {
+            drawWheelWarning(this, this.pauseList, () => this.onPauseSelect(EDITOR_WARN[0]));
+        }
     }
 
     onPauseSelect(opt) {
         // Anything owned by the shared settings model is handled there, so the
         // Settings screen and this page can never drift apart.
-        const handled = applySetting(opt.value, this.audio);
+        const handled = applySetting(opt.value, this.audio, this.pauseList);
         if (handled === 'refresh') {
             ShowStage.background(this);
             this.refreshPause();
@@ -1232,7 +1267,6 @@ class WheelScene extends Phaser.Scene {
         if (handled === 'editor') {
             this.pauseMode = 'editorWarn';
             this.refreshPause(true);
-            this.audio.speak('The editor needs a mouse and keyboard. Switch scanning will stop. Cancel or continue.', true);
             return;
         }
 
@@ -1249,11 +1283,11 @@ class WheelScene extends Phaser.Scene {
                 break;
             case 'editor-go':
                 openShowNSoundEditor();
-                this.pauseMode = 'menu';
+                this.pauseMode = 'settings';
                 this.refreshPause(true);
                 break;
             case 'editor-cancel':
-                this.pauseMode = 'menu';
+                this.pauseMode = 'settings';
                 this.refreshPause(true);
                 break;
             case 'category':
@@ -1272,6 +1306,7 @@ class WheelScene extends Phaser.Scene {
     }
 
     closePause() {
+        this.clearEditorWarning?.();
         this.paused = false;
         if (this.pauseList) { this.pauseList.destroy(); this.pauseList = null; }
         if (this.pauseDim) { this.pauseDim.destroy(); this.pauseDim = null; }
